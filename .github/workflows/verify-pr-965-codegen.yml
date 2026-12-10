@@ -1,0 +1,95 @@
+name: Verify upstream PR 965 against latest Stripe schema
+
+on:
+  push:
+    branches:
+      - codex/verify-pr-965-codegen
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    name: Check if changed
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+
+    outputs:
+      current_tag: ${{ steps.current-tag.outputs.CURRENT_TAG }}
+      latest_tag: ${{ steps.latest-tag.outputs.LATEST_TAG }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Get tag used for generated files
+        id: current-tag
+        run: |
+          # check if the file exist before
+          [[ -f .latest-tag-stripe-openapi-sdk ]] && CURRENT_TAG=$(<.latest-tag-stripe-openapi-sdk) || CURRENT_TAG=''
+          echo "CURRENT_TAG=${CURRENT_TAG}" >> "$GITHUB_OUTPUT"
+      - name: Get latest Stripe SDK tag
+        id: latest-tag
+        run: |
+          tag_name=$(curl -fsSL https://api.github.com/repos/stripe/openapi/releases/latest | jq -r '.tag_name')
+          echo "LATEST_TAG=${tag_name}" >> "$GITHUB_OUTPUT"
+  generate:
+    runs-on: ubuntu-26.04
+    name: Update services
+    needs: check
+    if: ${{ needs.check.outputs.current_tag != needs.check.outputs.latest_tag }}
+    timeout-minutes: 30
+
+    env:
+      LATEST_STRIPE_SDK_TAG: ${{ needs.check.outputs.latest_tag }}
+      SKIP_STRIPE_MOCK_RUN: true
+
+    strategy:
+      fail-fast: false
+    services:
+       stripe-mock:
+         image: stripe/stripe-mock:v0.198.0
+         ports:
+           - 12111:12111
+           - 12112:12112
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: erlef/setup-beam@v1.24.1
+        with:
+          otp-version: "27"
+          elixir-version: "1.19"
+
+      - name: Checkout stripe/openapi (official OpenApi definitions)
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: stripe/openapi
+          path: tmp/openapi
+          ref: ${{ env.LATEST_STRIPE_SDK_TAG }}
+
+      - name: Copy in OpenApi definitions
+        run: cp tmp/openapi/openapi/spec3.sdk.json ./priv/openapi
+      - name: Install Dependencies
+        run: |
+          mix local.rebar --force
+          mix local.hex --force
+          mix deps.get
+      - name: Generate code
+        run: |
+          mix stripe.generate
+      - name: Update pinned Stripe API version
+        run: |
+          API_VERSION=$(jq -r '.info.version' priv/openapi/spec3.sdk.json)
+          echo "Pinning Stripe-Version to ${API_VERSION}"
+          sed -i "s/@api_version \".*\"/@api_version \"${API_VERSION}\"/" lib/stripe/api.ex
+          # Scoped to the default-version test: the next test asserts a deliberately
+          # pinned older version and must not be rewritten.
+          sed -i "/test \"gets default api version\" do/,/^  end$/ s/{\"Stripe-Version\", \".*\"}/{\"Stripe-Version\", \"${API_VERSION}\"}/" test/stripe/api_test.exs
+      - name: Run formatter
+        run: mix format
+      - name: Test generated code
+        run: |
+          mix test
+      - name: Generate docs
+        run: |
+          mix docs
