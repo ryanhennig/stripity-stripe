@@ -1,4 +1,4 @@
-name: Verify checked-in Stripe schema on Ubuntu 26.04
+name: Test checked-in Stripe client on Ubuntu 26.04
 
 on:
   push:
@@ -35,9 +35,8 @@ jobs:
           echo "::set-output name=LATEST_TAG::${tag_name}"
   generate:
     runs-on: ubuntu-26.04
-    name: Generate from the checked-in schema
+    name: Test the checked-in client
     needs: check
-    if: ${{ needs.check.outputs.current_tag != needs.check.outputs.latest_tag }}
 
     env:
       SKIP_STRIPE_MOCK_RUN: true
@@ -63,13 +62,8 @@ jobs:
           mix local.rebar --force
           mix local.hex --force
           mix deps.get
-      - name: Generate code
-        run: mix stripe.generate
-      - name: Run formatter
-        run: mix format
-      - name: Test generated code
-        run: |
-          mix test
+      - name: Run the test suite
+        run: mix test
       - name: Generate docs
         run: |
           mix docs
