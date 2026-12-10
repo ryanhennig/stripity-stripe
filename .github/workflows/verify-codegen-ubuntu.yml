@@ -26,13 +26,13 @@ jobs:
         run: |
           # check if the file exist before
           [[ -f .latest-tag-stripe-openapi-sdk ]] && CURRENT_TAG=$(<.latest-tag-stripe-openapi-sdk) || CURRENT_TAG=''
-          echo "::set-output name=CURRENT_TAG::${CURRENT_TAG}"
+          echo "CURRENT_TAG=${CURRENT_TAG}" >> "$GITHUB_OUTPUT"
       - name: Get latest Stripe SDK tag
         id: latest-tag
         run: |
           wget https://api.github.com/repos/stripe/openapi/releases/latest
           tag_name=$(cat latest | jq -r '.tag_name')
-          echo "::set-output name=LATEST_TAG::${tag_name}"
+          echo "LATEST_TAG=${tag_name}" >> "$GITHUB_OUTPUT"
   generate:
     runs-on: ubuntu-26.04
     name: Test the checked-in client
@@ -40,6 +40,8 @@ jobs:
 
     env:
       SKIP_STRIPE_MOCK_RUN: true
+      CURRENT_TAG: ${{ needs.check.outputs.current_tag }}
+      LATEST_TAG: ${{ needs.check.outputs.latest_tag }}
 
     strategy:
       fail-fast: false
@@ -57,6 +59,11 @@ jobs:
           otp-version: "27"
           elixir-version: "1.19"
 
+      - name: Verify codegen outputs
+        run: |
+          test "$CURRENT_TAG" = "$(cat .latest-tag-stripe-openapi-sdk)"
+          test -n "$LATEST_TAG"
+          echo "Current schema $CURRENT_TAG, latest schema $LATEST_TAG"
       - name: Install Dependencies
         run: |
           mix local.rebar --force
