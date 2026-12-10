@@ -1,4 +1,4 @@
-name: Verify Stripe codegen on Ubuntu 26.04
+name: Verify checked-in Stripe schema on Ubuntu 26.04
 
 on:
   push:
@@ -35,12 +35,11 @@ jobs:
           echo "::set-output name=LATEST_TAG::${tag_name}"
   generate:
     runs-on: ubuntu-26.04
-    name: Update services
+    name: Generate from the checked-in schema
     needs: check
     if: ${{ needs.check.outputs.current_tag != needs.check.outputs.latest_tag }}
 
     env:
-      LATEST_STRIPE_SDK_TAG: ${{ needs.check.outputs.latest_tag }}
       SKIP_STRIPE_MOCK_RUN: true
 
     strategy:
@@ -59,23 +58,13 @@ jobs:
           otp-version: "27"
           elixir-version: "1.19"
 
-      - name: Checkout stripe/openapi (official OpenApi definitions)
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: stripe/openapi
-          path: tmp/openapi
-          ref: ${{ env.LATEST_STRIPE_SDK_TAG }}
-
-      - name: Copy in OpenApi definitions
-        run: cp tmp/openapi/openapi/spec3.sdk.json ./priv/openapi
       - name: Install Dependencies
         run: |
           mix local.rebar --force
           mix local.hex --force
           mix deps.get
-      - name: Test generated code
-        run: |
-          mix stripe.generate
+      - name: Generate code
+        run: mix stripe.generate
       - name: Run formatter
         run: mix format
       - name: Test generated code
