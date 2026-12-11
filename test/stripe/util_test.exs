@@ -10,7 +10,7 @@ defmodule Stripe.UtilTest do
     end
 
     test "rejects a string key without an existing atom" do
-      unknown_key = "unknown_stripe_key_" <> Integer.to_string(System.unique_integer([:positive]))
+      unknown_key = "unknown_stripe_key_#{System.unique_integer([:positive])}"
 
       assert_raise ArgumentError, fn -> map_keys_to_atoms(%{unknown_key => true}) end
     end

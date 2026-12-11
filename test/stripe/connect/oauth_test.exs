@@ -1,8 +1,8 @@
 defmodule Stripe.Connect.OAuthTest do
   use ExUnit.Case
 
-  alias Stripe.{Error, HttpStub}
   alias Stripe.Connect.OAuth
+  alias Stripe.{Error, HttpStub}
 
   setup do
     HttpStub.setup()
