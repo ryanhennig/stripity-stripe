@@ -409,3 +409,5 @@ Why another Stripe Library? Currently there are a number of them in the Elixir w
 - function calls that returned a standard `{:ok, result}` or `{:error, message}` response
 
 As I began digging things up with these other libraries it became rather apparent that I was not only tweaking the API, but also ripping out a lot of the existing code... and that usually means I should probably do my own thing. So I did.
+
+<!-- ci docs-only test -->
