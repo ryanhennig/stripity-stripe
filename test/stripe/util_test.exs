@@ -3,6 +3,39 @@ defmodule Stripe.UtilTest do
 
   import Stripe.Util
 
+  describe "map_keys_to_atoms/1" do
+    test "converts only root string keys and keeps existing atom keys" do
+      assert map_keys_to_atoms(%{"customer" => %{"id" => "cus_123"}, :active => true}) ==
+               %{customer: %{"id" => "cus_123"}, active: true}
+    end
+
+    test "rejects a string key without an existing atom" do
+      unknown_key = "unknown_stripe_key_" <> Integer.to_string(System.unique_integer([:positive]))
+
+      assert_raise ArgumentError, fn -> map_keys_to_atoms(%{unknown_key => true}) end
+    end
+  end
+
+  describe "atomize_keys/1" do
+    test "converts string keys inside nested maps and lists while preserving scalar values" do
+      assert atomize_keys(%{
+               :active => true,
+               "customers" => [%{"id" => "cus_123", "metadata" => %{"name" => "Sample"}}, nil],
+               "data" => []
+             }) == %{active: true, customers: [%{id: "cus_123", metadata: %{name: "Sample"}}, nil], data: []}
+    end
+  end
+
+  test "module_to_string/1 removes the Elixir namespace prefix" do
+    assert module_to_string(Stripe.Connect.OAuth) == "Stripe.Connect.OAuth"
+    assert module_to_string(:hackney) == "hackney"
+  end
+
+  test "normalize_id/1 accepts a bare ID or extracts it from a struct" do
+    assert normalize_id("cus_123") == "cus_123"
+    assert normalize_id(%Stripe.Customer{id: "cus_123"}) == "cus_123"
+  end
+
   describe "object_name_to_module/1" do
     test "converts all object names to their proper modules" do
       assert object_name_to_module("account") == Stripe.Account
