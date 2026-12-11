@@ -6,6 +6,72 @@ defmodule Stripe.ErrorTest do
   alias Stripe.Error
 
   describe "from_stripe_error/3" do
+    for {status, code} <- [
+          {401, :unauthorized},
+          {402, :request_failed},
+          {404, :not_found},
+          {409, :conflict},
+          {429, :too_many_requests},
+          {500, :server_error},
+          {502, :server_error},
+          {503, :server_error},
+          {504, :server_error}
+        ] do
+      test "maps HTTP #{status} to #{code} without Stripe error data" do
+        status = unquote(status)
+        code = unquote(code)
+
+        assert %Error{
+                 source: :stripe,
+                 code: ^code,
+                 request_id: nil,
+                 user_message: nil,
+                 extra: %{http_status: ^status}
+               } = Error.from_stripe_error(status, nil, nil)
+      end
+    end
+
+    test "uses the unknown error fallback for unmapped statuses" do
+      assert %Error{
+               source: :stripe,
+               code: :unknown_error,
+               message: "An unknown HTTP code of 418 was received.",
+               extra: %{http_status: 418}
+             } = Error.from_stripe_error(418, nil, nil)
+    end
+
+    test "falls back to the HTTP status when the error data has no type" do
+      assert Error.from_stripe_error(503, %{"message" => "Unavailable"}, "req_503") ==
+               Error.from_stripe_error(503, nil, "req_503")
+    end
+
+    test "preserves card decline details and exposes the Stripe message to the user" do
+      data = %{
+        "type" => "card_error",
+        "message" => "Your card was declined.",
+        "code" => "card_declined",
+        "decline_code" => "insufficient_funds",
+        "param" => "source",
+        "charge" => "ch_declined"
+      }
+
+      assert %Error{
+               source: :stripe,
+               code: :card_error,
+               message: "Your card was declined.",
+               user_message: "Your card was declined.",
+               request_id: "req_declined",
+               extra: %{
+                 http_status: 402,
+                 raw_error: ^data,
+                 card_code: :card_declined,
+                 decline_code: "insufficient_funds",
+                 param: "source",
+                 charge_id: "ch_declined"
+               }
+             } = Error.from_stripe_error(402, data, "req_declined")
+    end
+
     test "works with no error data" do
       error = Error.from_stripe_error(400, nil, "id")
       assert error.code == :bad_request

@@ -18,7 +18,6 @@ Application.put_env(:stripity_stripe, :api_upload_url, api_upload_url)
 Application.put_env(:stripity_stripe, :api_key, "sk_test_123")
 Application.put_env(:stripity_stripe, :log_level, :debug)
 
-Mox.defmock(Stripe.Connect.OAuthMock, for: Stripe.Connect.OAuth)
 Mox.defmock(Stripe.APIMock, for: Stripe.API)
 
 defmodule Helper do
