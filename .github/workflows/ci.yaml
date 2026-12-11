@@ -23,7 +23,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Detects docs-only pull requests so the expensive jobs below can be skipped.
+  # Skipped jobs report "skipped", which satisfies required status checks.
+  # Anything other than a pull_request event (push to main, merge queue, manual
+  # or reusable runs) always runs the full suite.
+  Changes:
+    runs-on: ubuntu-latest
+
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Detect code changes
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Docs-only: Markdown, docs/, license files, issue templates, CODEOWNERS.
+          docs='^(docs/|.*\.md$|LICENSE|\.github/ISSUE_TEMPLATE/|\.github/CODEOWNERS$)'
+
+          git diff --name-only "$BASE...$HEAD" | tee changed.txt
+          if grep -qvE "$docs" changed.txt; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change; skipping code checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   Credo:
+    needs: Changes
+    if: needs.Changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -43,6 +84,8 @@ jobs:
         run: mix credo --strict
 
   Dependencies:
+    needs: Changes
+    if: needs.Changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -62,6 +105,8 @@ jobs:
         run: mix deps.unlock --check-unused
 
   Dialyzer:
+    needs: Changes
+    if: needs.Changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -81,6 +126,8 @@ jobs:
         run: mix dialyzer --format github
 
   Format:
+    needs: Changes
+    if: needs.Changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -101,6 +148,9 @@ jobs:
 
   Test:
     name: Test (Elixir ${{ matrix.versions.elixir }} OTP ${{ matrix.versions.otp }})
+
+    needs: Changes
+    if: needs.Changes.outputs.code == 'true'
 
     runs-on: ubuntu-latest
 
